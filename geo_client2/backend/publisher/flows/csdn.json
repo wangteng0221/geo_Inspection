@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 1,
+  "platform": "csdn",
+  "steps": [
+    {"id": "open", "action": "navigate", "url": "https://mp.csdn.net/mp_blog/creation/editor"},
+    {"id": "wait_load", "action": "wait_load"},
+    {"id": "wait_idle", "action": "wait_idle"},
+    {"id": "wait_editor_init", "action": "wait", "ms": 3000},
+    {
+      "id": "wait_title",
+      "action": "wait_selector",
+      "selector": "textarea[placeholder*=\"请输入文章标题\"]",
+      "timeoutMs": 10000
+    },
+    {
+      "id": "fill_title",
+      "action": "fill",
+      "selector": "textarea[placeholder*=\"请输入文章标题\"]",
+      "value": "{{title}}",
+      "mode": "input"
+    },
+    {
+      "id": "fill_content",
+      "action": "eval",
+      "checkSuccess": true,
+      "script": "(html) => { try { const iframe = document.querySelector('main iframe'); if (iframe && iframe.contentDocument && iframe.contentDocument.body) { const body = iframe.contentDocument.body; body.focus(); body.innerHTML = html; body.dispatchEvent(new Event('input', { bubbles: true })); try { body.dispatchEvent(new InputEvent('input', { bubbles: true, data: html, inputType: 'insertFromPaste' })); } catch (e) { body.dispatchEvent(new Event('input', { bubbles: true })); } body.dispatchEvent(new Event('change', { bubbles: true })); return { success: true, method: 'new_iframe', length: html.length }; } return { success: false, error: 'iframe not found' }; } catch (e) { return { success: false, error: e.message }; } }",
+      "args": ["{{content}}"]
+    },
+    {
+      "id": "fill_content_fallback",
+      "action": "needs_manual",
+      "optional": true,
+      "prompt": "未能自动填写 CSDN 正文，请手动粘贴内容后点击继续"
+    },
+    {
+      "id": "trigger_word_count",
+      "action": "frame_fill",
+      "frameSelector": "main iframe",
+      "selector": "body",
+      "value": " ",
+      "mode": "input",
+      "clickFirst": true,
+      "optional": true
+    },
+    {
+      "id": "trigger_editor_key",
+      "action": "eval",
+      "optional": true,
+      "script": "() => { const iframe = document.querySelector('main iframe'); if (!iframe || !iframe.contentDocument || !iframe.contentDocument.body) return { success: false }; const body = iframe.contentDocument.body; body.focus(); const ev = new KeyboardEvent('keydown', { bubbles: true, key: ' ', code: 'Space' }); body.dispatchEvent(ev); body.dispatchEvent(new Event('blur', { bubbles: true })); return { success: true }; }"
+    },
+    {"id": "wait_after_content", "action": "wait", "ms": 1000},
+    {
+      "id": "click_tag_btn",
+      "action": "click_r",
+      "selector": "button",
+      "regex": "添加文章标签"
+    },
+    {
+      "id": "wait_tag_popup",
+      "action": "wait_selector",
+      "selector": ".mark-modal, .tag-modal, [class*=\"tag\"][class*=\"modal\"], .el_mcm-dialog",
+      "timeoutMs": 10000
+    },
+    {"id": "wait_popup_ready", "action": "wait", "ms": 1000},
+    {
+      "id": "select_tags",
+      "action": "eval",
+      "script": "() => { const names = ['学习和成长']; const norm = (s) => (s || '').replace(/\\s+/g, ' ').trim(); const findByName = (name) => document.querySelector('[class*=\"tabs__item\"][title=\"' + name + '\"]') || document.querySelector('[class*=\"tab-item\"][title=\"' + name + '\"]') || Array.from(document.querySelectorAll('div, span, li, button, a')).find(el => norm(el.textContent) === name); for (const name of names) { const el = findByName(name); if (el) { el.click(); return { picked: name, fallback: false }; } } const candidates = Array.from(document.querySelectorAll('[class*=\"tabs__item\"], [class*=\"tab-item\"], .tag-tabs *, .tag-modal *')).filter(el => norm(el.textContent).length > 0); if (candidates[0]) { candidates[0].click(); return { picked: norm(candidates[0].textContent), fallback: true }; } return { picked: null, fallback: true }; }"
+    },
+    {"id": "wait_subtags", "action": "wait", "ms": 2000},
+    {
+      "id": "select_subtags",
+      "action": "eval",
+      "script": "() => { const names = ['职场和发展', '学习方法']; const norm = (s) => (s || '').replace(/\\s+/g, ' ').trim(); let clicked = 0; for (const name of names) { const el = document.querySelector('[class*=\"tag\"][title=\"' + name + '\"]') || document.querySelector('.tag-item[title=\"' + name + '\"]') || Array.from(document.querySelectorAll('span, div, label, a, li')).find(e => norm(e.textContent) === name); if (el) { el.click(); clicked++; } }
+  if (clicked === 0) {
+    const candidates = Array.from(document.querySelectorAll('[class*=\"tag\"], .tag-item, .tag-modal span, .tag-modal div')).filter(el => norm(el.textContent).length > 0);
+    if (candidates[0]) { candidates[0].click(); clicked = 1; }
+  }
+  return clicked; }"
+    },
+    {
+      "id": "verify_tags_selected",
+      "action": "eval",
+      "optional": true,
+      "script": "() => { const norm = (s) => (s || '').replace(/\\s+/g, ' ').trim(); const selected = Array.from(document.querySelectorAll('[class*=\"active\"], [class*=\"selected\"], [class*=\"checked\"]')).map(el => norm(el.textContent)).filter(Boolean); if (selected.length > 0) return { ok: true, selected }; const candidates = Array.from(document.querySelectorAll('[class*=\"tag\"], .tag-item, .tag-modal span, .tag-modal div')).filter(el => norm(el.textContent).length > 0); if (candidates[0]) { candidates[0].click(); return { ok: false, fallback: true, picked: norm(candidates[0].textContent) }; } return { ok: false, fallback: true, picked: null }; }"
+    },
+    {
+      "id": "retry_tags_if_none",
+      "action": "eval",
+      "optional": true,
+      "script": "() => { const norm = (s) => (s || '').replace(/\\s+/g, ' ').trim(); const selected = Array.from(document.querySelectorAll('[class*=\"active\"], [class*=\"selected\"], [class*=\"checked\"]')).map(el => norm(el.textContent)).filter(Boolean); if (selected.length > 0) return { ok: true, selected }; const main = ['学习和成长']; const sub = ['职场和发展', '学习方法']; const findByName = (name) => document.querySelector('[class*=\"tabs__item\"][title=\"' + name + '\"]') || document.querySelector('[class*=\"tab-item\"][title=\"' + name + '\"]') || Array.from(document.querySelectorAll('div, span, li, button, a')).find(el => norm(el.textContent) === name); for (const name of main) { const el = findByName(name); if (el) { el.click(); break; } } let clicked = 0; for (const name of sub) { const el = document.querySelector('[class*=\"tag\"][title=\"' + name + '\"]') || document.querySelector('.tag-item[title=\"' + name + '\"]') || Array.from(document.querySelectorAll('span, div, label, a, li')).find(e => norm(e.textContent) === name); if (el) { el.click(); clicked++; } } if (clicked === 0) { const candidates = Array.from(document.querySelectorAll('[class*=\"tag\"], .tag-item, .tag-modal span, .tag-modal div')).filter(el => norm(el.textContent).length > 0); if (candidates[0]) { candidates[0].click(); clicked = 1; } } return { ok: clicked > 0 }; }"
+    },
+    {"id": "wait_after_tags", "action": "wait", "ms": 1000},
+    {
+      "id": "click_ai_summary",
+      "action": "click_r",
+      "selector": "*",
+      "regex": "AI提取摘要",
+      "optional": true,
+      "timeoutMs": 3000
+    },
+    {"id": "wait_ai_summary", "action": "wait", "ms": 10000, "optional": true},
+    {
+      "id": "wait_summary_filled",
+      "action": "wait_eval_true",
+      "optional": true,
+      "timeoutMs": 12000,
+      "ms": 500,
+      "script": "() => { const norm = (s) => (s || '').replace(/\\s+/g, ' ').trim(); const textarea = document.querySelector('textarea[placeholder*=\"摘要\"], textarea[placeholder*=\"文章摘要\"]'); if (textarea && textarea.value && textarea.value.trim().length > 0) return true; const editable = Array.from(document.querySelectorAll('[contenteditable=\"true\"]')).find(el => { const ph = norm(el.getAttribute('placeholder') || el.getAttribute('data-placeholder') || ''); return ph.includes('摘要') || ph.includes('文章摘要'); }); return !!(editable && norm(editable.textContent).length > 0); }"
+    },
+    {
+      "id": "ensure_summary_present",
+      "action": "eval",
+      "optional": true,
+      "script": "() => { const norm = (s) => (s || '').replace(/\\s+/g, ' ').trim(); const textarea = document.querySelector('textarea[placeholder*=\"摘要\"], textarea[placeholder*=\"文章摘要\"]'); if (textarea && textarea.value && textarea.value.trim().length > 0) return { ok: true, already: true }; const editable = Array.from(document.querySelectorAll('[contenteditable=\"true\"]')).find(el => { const ph = norm(el.getAttribute('placeholder') || el.getAttribute('data-placeholder') || ''); return ph.includes('摘要') || ph.includes('文章摘要'); }); if (editable && norm(editable.textContent).length > 0) return { ok: true, already: true }; const btn = Array.from(document.querySelectorAll('button, [role=\"button\"], a, span')).find(el => /AI提取摘要|生成摘要|重新生成/.test(norm(el.textContent || ''))); if (btn) { btn.click(); return { ok: false, clicked: true }; } return { ok: false, clicked: false }; }"
+    },
+    {
+      "id": "retry_ai_summary",
+      "action": "click_r",
+      "selector": "*",
+      "regex": "AI提取摘要|生成摘要|重新生成",
+      "optional": true,
+      "timeoutMs": 3000
+    },
+    {"id": "wait_ai_summary_retry", "action": "wait", "ms": 8000, "optional": true},
+    {
+      "id": "click_publish",
+      "action": "click_r",
+      "selector": "button",
+      "regex": "发布博客"
+    },
+    {
+      "id": "wait_after_publish",
+      "action": "wait_url_change",
+      "timeoutMs": 15000,
+      "optional": true
+    },
+    {"id": "post_wait", "action": "wait", "ms": 5000}
+  ]
+}

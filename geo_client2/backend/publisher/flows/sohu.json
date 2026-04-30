@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "platform": "sohu",
+  "steps": [
+    {"id": "open", "action": "navigate", "url": "https://mp.sohu.com/mpfe/v4/contentManagement/news/addarticle"},
+    {"id": "wait_load", "action": "wait_load"},
+    {"id": "wait_idle", "action": "wait_idle"},
+    {
+      "id": "guard_not_login",
+      "action": "eval",
+      "script": "() => { const url = location.href; if (url.includes('login') || url.includes('passport')) { throw new Error('redirected to login page: ' + url); } return true; }"
+    },
+    {
+      "id": "fill_title",
+      "action": "fill",
+      "selector": ".publish-title input[type=\"text\"]",
+      "value": "{{title}}",
+      "mode": "input"
+    },
+    {
+      "id": "fill_content",
+      "action": "eval",
+      "script": "(html) => { const editor = document.querySelector('#editor .ql-editor'); if (!editor) { throw new Error('editor not found'); } editor.innerHTML = html; editor.dispatchEvent(new Event('input', { bubbles: true })); editor.dispatchEvent(new Event('change', { bubbles: true })); const container = document.querySelector('#editor .ql-container') || document.querySelector('#editor'); let quill = container && (container.__quill || window.quill); if (!quill && typeof Quill !== 'undefined' && container) { quill = Quill.find(container); } if (quill && typeof quill.update === 'function') { quill.update('user'); } return true; }",
+      "args": ["{{content}}"]
+    },
+    {
+      "id": "fill_content_fallback",
+      "action": "needs_manual",
+      "optional": true,
+      "prompt": "未能自动填写搜狐正文，请手动粘贴内容后点击继续"
+    },
+    {
+      "id": "click_abstract",
+      "action": "click_r",
+      "selector": "button",
+      "regex": "生成摘要",
+      "optional": true
+    },
+    {"id": "wait_abstract", "action": "wait", "ms": 5000},
+    {
+      "id": "click_submit",
+      "action": "eval",
+      "script": "() => { let btn = document.querySelector('li.publish-report-btn.active.positive-button'); if (!btn) { const all = Array.from(document.querySelectorAll('li')); btn = all.find(el => /发布/.test(el.textContent)); } if (!btn) { throw new Error('submit button not found'); } btn.click(); return true; }"
+    },
+    {
+      "id": "confirm_popups",
+      "action": "eval",
+      "optional": true,
+      "script": "() => { const norm = (s) => (s || '').replace(/\\s+/g, ' ').trim(); const isVisible = (el) => { if (!el) return false; const style = window.getComputedStyle(el); if (!style || style.visibility === 'hidden' || style.display === 'none') return false; const rect = el.getBoundingClientRect(); return rect.width > 0 && rect.height > 0; }; const dialog = document.querySelector('[role=\"dialog\"], .modal, .dialog, .popup, .alert'); if (!dialog) return { skipped: true }; const btns = Array.from(dialog.querySelectorAll('button, [role=\"button\"], a')).filter(isVisible); const confirm = btns.find(b => /确定|确认|同意|知道了|继续|发布/.test(norm(b.textContent || ''))); if (confirm) { confirm.click(); return { success: true, text: norm(confirm.textContent) }; } return { skipped: true }; }"
+    },
+    {
+      "id": "confirm_popups_fallback",
+      "action": "needs_manual",
+      "optional": true,
+      "prompt": "搜狐发布时出现弹窗，请手动确认后点击继续"
+    },
+    {
+      "id": "wait_after_publish",
+      "action": "wait_url_change",
+      "timeoutMs": 15000,
+      "optional": true
+    },
+    {"id": "post_wait", "action": "wait", "ms": 5000}
+  ]
+}

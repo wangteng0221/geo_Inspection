@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "platform": "zhihu",
+  "steps": [
+    {"id": "open", "action": "navigate", "url": "https://zhuanlan.zhihu.com/write"},
+    {"id": "wait_load", "action": "wait_load"},
+    {"id": "wait_idle", "action": "wait_idle"},
+    {
+      "id": "fill_title",
+      "action": "fill",
+      "selector": "textarea[placeholder*=\"\u8bf7\u8f93\u5165\u6807\u9898\"]",
+      "value": "{{title}}",
+      "mode": "react"
+    },
+    {
+      "id": "fill_content",
+      "action": "eval",
+      "checkSuccess": true,
+      "script": "(content) => {\n  const editor = document.querySelector('div.public-DraftEditor-content[contenteditable=\"true\"][role=\"textbox\"]');\n  if (!editor) return { success: false };\n  editor.focus();\n  const sel = window.getSelection();\n  if (sel) {\n    const range = document.createRange();\n    range.selectNodeContents(editor);\n    sel.removeAllRanges();\n    sel.addRange(range);\n  }\n  let inserted = false;\n  try { inserted = document.execCommand('insertHTML', false, content); } catch (e) {}\n  if (!inserted || !editor.textContent || editor.textContent.trim() === '') {\n    editor.innerHTML = content;\n    editor.dispatchEvent(new Event('input', { bubbles: true }));\n    editor.dispatchEvent(new Event('change', { bubbles: true }));\n  }\n  return { success: !!(editor.textContent && editor.textContent.trim() !== '') };\n}",
+      "args": ["{{content}}"]
+    },
+    {
+      "id": "fill_content_fallback",
+      "action": "needs_manual",
+      "optional": true,
+      "prompt": "未能自动填写知乎正文，请手动粘贴内容后点击继续"
+    },
+    {"id": "wait_before_publish", "action": "wait_selector", "selector": "button", "timeoutMs": 10000},
+    {"id": "click_publish", "action": "click_r", "selector": "button", "regex": "\u53d1\u5e03"},
+    {
+      "id": "wait_redirect",
+      "action": "wait_url_not",
+      "url": "https://zhuanlan.zhihu.com/write",
+      "timeoutMs": 15000,
+      "optional": true
+    },
+    {"id": "post_wait", "action": "wait", "ms": 5000}
+  ]
+}

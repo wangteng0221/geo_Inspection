@@ -1,0 +1,149 @@
+{
+  "schemaVersion": 1,
+  "platform": "baijiahao",
+  "steps": [
+    {
+      "id": "navigate",
+      "action": "navigate",
+      "url": "https://baijiahao.baidu.com/builder/rc/edit?type=news"
+    },
+    {
+      "id": "wait_load",
+      "action": "wait_load"
+    },
+    {
+      "id": "wait_idle",
+      "action": "wait_idle"
+    },
+    {
+      "id": "wait_editor",
+      "action": "wait",
+      "ms": 3000
+    },
+    {
+      "id": "verify_publish_button",
+      "action": "wait_selector",
+      "selector": "button",
+      "timeoutMs": 10000
+    },
+    {
+      "id": "fill_title",
+      "action": "eval",
+      "script": "(title) => {\n  const titleRoot = document.querySelector('div.client_components_titleInput');\n  const editor = titleRoot ? titleRoot.querySelector('[contenteditable=\"true\"]') : null;\n  if (editor) {\n    editor.focus();\n    editor.innerText = '';\n    editor.dispatchEvent(new Event('input', { bubbles: true }));\n    editor.innerText = title;\n    try {\n      editor.dispatchEvent(new InputEvent('input', { bubbles: true, data: title, inputType: 'insertText' }));\n    } catch (e) {\n      editor.dispatchEvent(new Event('input', { bubbles: true }));\n    }\n    editor.dispatchEvent(new Event('change', { bubbles: true }));\n    editor.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: 'a' }));\n    editor.dispatchEvent(new Event('blur', { bubbles: true }));\n    return { success: true };\n  }\n  const elements = document.querySelectorAll('[contenteditable=\"true\"]');\n  for (const el of elements) {\n    const t = (el.closest('div')?.textContent || '');\n    if (t.includes('请输入标题') || t.includes('标题（')) {\n      el.focus();\n      el.innerText = title;\n      el.dispatchEvent(new Event('input', { bubbles: true }));\n      return { success: true };\n    }\n  }\n  return { success: false };\n}",
+      "args": ["{{title}}"]
+    },
+    {
+      "id": "fill_content",
+      "action": "eval",
+      "checkSuccess": true,
+      "script": "(content) => {\n  const inst = window.UE_V2 && window.UE_V2.instants && window.UE_V2.instants.ueditorInstant0;\n  if (inst && typeof inst.execCommand === 'function') {\n    try { inst.execCommand('cleardoc'); } catch (e) {}\n    try {\n      inst.execCommand('insertHtml', content);\n      return { success: true };\n    } catch (e) {}\n  }\n  const iframe = document.querySelector('iframe');\n  if (iframe && iframe.contentDocument && iframe.contentDocument.body) {\n    const editor = iframe.contentDocument.body.querySelector('[contenteditable=\"true\"]');\n    if (editor) {\n      editor.innerHTML = content;\n      editor.dispatchEvent(new Event('input', { bubbles: true }));\n      editor.dispatchEvent(new Event('change', { bubbles: true }));\n      return { success: true };\n    }\n    iframe.contentDocument.body.innerHTML = content;\n    iframe.contentDocument.body.dispatchEvent(new Event('input', { bubbles: true }));\n    return { success: true };\n  }\n  return { success: false };\n}",
+      "args": ["{{content}}"]
+    },
+    {
+      "id": "fill_content_fallback",
+      "action": "needs_manual",
+      "optional": true,
+      "prompt": "未能自动填写百家号正文，请手动粘贴内容后点击继续"
+    },
+    {
+      "id": "wait_after_content",
+      "action": "wait",
+      "ms": 1000
+    },
+    {
+      "id": "download_cover",
+      "action": "download_to_temp",
+      "url": "{{cover_image}}",
+      "optional": true
+    },
+    {
+      "id": "open_cover_picker",
+      "action": "eval",
+      "optional": true,
+      "script": "() => {\n  const root = document.getElementById('bjhNewsCover');\n  const txt = root ? (root.textContent || '') : '';\n  if (!txt.includes('选择封面')) return { skipped: true };\n  const icon = document.querySelector('#bjhNewsCover ._73a3a52aab7e3a36-icon');\n  if (icon) { icon.click(); return { success: true }; }\n  const fallback = Array.from(document.querySelectorAll('*')).find(el => (el.textContent || '').replace(/\\s+/g,'').trim() === '选择封面');\n  if (fallback) { fallback.click(); return { success: true }; }\n  return { success: false };\n}"
+    },
+    {
+      "id": "switch_to_content_tab",
+      "action": "eval",
+      "optional": true,
+      "script": "() => {\n  const wrap = document.querySelector('.cheetah-modal-wrap');\n  if (!wrap) return { success: false };\n  const tabs = Array.from(wrap.querySelectorAll('[role=tab]'));\n  const tab = tabs.find(t => (t.textContent || '').replace(/\\s+/g,'').includes('正文'));\n  if (tab) { tab.click(); return { success: true }; }\n  return { success: false };\n}"
+    },
+    {
+      "id": "set_cover_file",
+      "action": "set_files",
+      "selector": ".cheetah-modal-wrap input[type=\"file\"][accept*=\"image\"]",
+      "files": ["{{temp_cover}}"],
+      "optional": true,
+      "timeoutMs": 10000
+    },
+    {
+      "id": "wait_cover_confirm_enabled",
+      "action": "eval",
+      "optional": true,
+      "script": "() => new Promise(resolve => {\n  let attempts = 0;\n  const check = () => {\n    const wrap = document.querySelector('.cheetah-modal-wrap');\n    if (!wrap) { resolve({ ok: false }); return; }\n    const btns = Array.from(wrap.querySelectorAll('button'));\n    const ok = btns.find(b => (b.textContent || '').replace(/\\s+/g,'').trim() === '确定');\n    if (ok && !ok.disabled) { resolve({ ok: true }); return; }\n    if (++attempts < 60) setTimeout(check, 300); else resolve({ ok: false });\n  };\n  check();\n})"
+    },
+    {
+      "id": "confirm_cover",
+      "action": "click_r",
+      "selector": ".cheetah-modal-wrap button",
+      "regex": "确定",
+      "optional": true,
+      "timeoutMs": 5000
+    },
+    {
+      "id": "confirm_cover_fallback",
+      "action": "eval",
+      "optional": true,
+      "script": "() => { const wrap = document.querySelector('.cheetah-modal-wrap'); if (!wrap) return { skipped: true }; const norm = (s) => (s || '').replace(/\\s+/g, ' ').trim(); const isVisible = (el) => { if (!el) return false; const style = window.getComputedStyle(el); if (!style || style.visibility === 'hidden' || style.display === 'none') return false; const rect = el.getBoundingClientRect(); return rect.width > 0 && rect.height > 0; }; const btns = Array.from(wrap.querySelectorAll('button, [role=\"button\"]')).filter(isVisible); const ok = btns.find(b => /确定|完成|提交/.test(norm(b.textContent || ''))); if (ok) { ok.click(); return { success: true }; } return { success: false }; }"
+    },
+    {
+      "id": "wait_after_cover_confirm",
+      "action": "wait",
+      "ms": 1000,
+      "optional": true
+    },
+    {
+      "id": "choose_immediate_publish",
+      "action": "eval",
+      "optional": true,
+      "script": "() => { const norm = (s) => (s || '').replace(/\\s+/g, ' ').trim(); const isVisible = (el) => { if (!el) return false; const style = window.getComputedStyle(el); if (!style || style.visibility === 'hidden' || style.display === 'none') return false; const rect = el.getBoundingClientRect(); return rect.width > 0 && rect.height > 0; }; const candidates = Array.from(document.querySelectorAll('label, button, span, div')).filter(isVisible); const immediate = candidates.find(el => /立即发布|立即发表|立即/.test(norm(el.textContent || ''))); if (immediate) { const clickable = immediate.closest('label, button, [role=\"button\"]') || immediate; clickable.click(); return { mode: 'immediate', clicked: true }; }
+  const labelFor = Array.from(document.querySelectorAll('label')).find(el => /立即发布|立即发表|立即/.test(norm(el.textContent || '')));
+  if (labelFor) { labelFor.click(); return { mode: 'immediate', clicked: true, via: 'label' }; }
+  const inputImmediate = Array.from(document.querySelectorAll('input[type=radio], input[type=checkbox]')).find(el => /now|immediate|publish_now/.test((el.value || '') + ' ' + (el.name || '')));
+  if (inputImmediate) { inputImmediate.click(); return { mode: 'immediate', clicked: true, via: 'input' }; }
+  const scheduled = candidates.find(el => /定时发布|预约发布|定时|预约/.test(norm(el.textContent || '')));
+  if (scheduled && scheduled.getAttribute('aria-checked') === 'true') { return { mode: 'scheduled', clicked: false }; }
+  return { mode: 'unknown', clicked: false }; }"
+    },
+    {
+      "id": "disable_schedule_toggle",
+      "action": "eval",
+      "optional": true,
+      "script": "() => { const norm = (s) => (s || '').replace(/\\s+/g, ' ').trim(); const isVisible = (el) => { if (!el) return false; const style = window.getComputedStyle(el); if (!style || style.visibility === 'hidden' || style.display === 'none') return false; const rect = el.getBoundingClientRect(); return rect.width > 0 && rect.height > 0; }; const toggles = Array.from(document.querySelectorAll('label, button, span, div')).filter(isVisible).filter(el => /定时发布|预约发布|定时|预约/.test(norm(el.textContent || ''))); const active = toggles.find(el => el.getAttribute('aria-checked') === 'true' || el.classList.contains('active') || el.classList.contains('checked') || el.classList.contains('selected')); if (active) { const clickable = active.closest('label, button, [role=\"button\"]') || active; clickable.click(); return { disabled: true }; }
+  const scheduleInput = Array.from(document.querySelectorAll('input[type=checkbox], input[type=radio]')).find(el => /schedule|timed|预约|定时/.test((el.name || '') + ' ' + (el.value || '')) && (el.checked || el.getAttribute('aria-checked') === 'true'));
+  if (scheduleInput) { scheduleInput.click(); return { disabled: true, via: 'input' }; }
+  return { disabled: false }; }"
+    },
+    {
+      "id": "click_publish",
+      "action": "click_r",
+      "selector": "button",
+      "regex": "^(立即发布|立即发表|发布)$",
+      "timeoutMs": 5000
+    },
+    {
+      "id": "click_publish_confirm",
+      "action": "click_r",
+      "selector": "button, [role=\"button\"]",
+      "regex": "确认发布|确定发布|确认|发布",
+      "optional": true,
+      "timeoutMs": 6000
+    },
+    {
+      "id": "wait_redirect",
+      "action": "wait_url_change",
+      "timeoutMs": 20000
+    },
+    {"id": "post_wait", "action": "wait", "ms": 5000}
+  ]
+}
